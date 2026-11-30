@@ -110,18 +110,19 @@ function pastaDados(): string
     return $caminho;
 }
 
-function caminhoBanco(): string
-{
-    return pastaDados() . '/inscricoes.sqlite3';
-}
-
 function banco(): PDO
 {
-    $db = new PDO('sqlite:' . caminhoBanco());
-    $db->exec('PRAGMA busy_timeout = 5000');
-    $db->exec('PRAGMA foreign_keys = ON');
-    $db->exec(file_get_contents(__DIR__ . '/banco.sql'));
-    return $db;
+    $caminho = pastaDados() . '/mysql.json';
+    if (!is_readable($caminho)) {
+        throw new RuntimeException('Configuração do MySQL indisponível.');
+    }
+    $config = json_decode(file_get_contents($caminho), true, 512, JSON_THROW_ON_ERROR);
+    $dsn = "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset=utf8mb4";
+    return new PDO($dsn, $config['user'], $config['password'], [
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::MYSQL_ATTR_FOUND_ROWS => false,
+        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+00:00', sql_mode = CONCAT_WS(',', NULLIF(@@sql_mode, ''), 'STRICT_TRANS_TABLES')",
+    ]);
 }
 
 function salvarInscricao(array $dados, string $protocolo, string $tipo, string $arquivo): int
@@ -129,35 +130,37 @@ function salvarInscricao(array $dados, string $protocolo, string $tipo, string $
     $db = banco();
     $db->beginTransaction();
 
-    $inserir = $db->prepare(
-        'INSERT INTO inscricoes (protocolo, cargo, nome, cpf, rg, estado_civil, filiacao_materna,
-            filiacao_paterna, email, telefone, rua, numero, estado)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(protocolo) DO NOTHING'
-    );
-    $valores = [
-        $protocolo, $dados['cargo'], $dados['nome'], $dados['cpf'], $dados['rg'],
-        $dados['estado-civil'], $dados['filiacao-materna'], $dados['filiacao-paterna'],
-        $dados['email'], $dados['telefone'], $dados['rua'], $dados['numero'], $dados['estado'],
-    ];
-    $inserir->execute(array_map(static fn (string $valor): ?string => $valor === '' ? null : $valor, $valores));
-
-    if ($inserir->rowCount() === 1) {
+    try {
+        $inserir = $db->prepare(
+            'INSERT INTO inscricoes (protocolo, cargo, nome, cpf, rg, estado_civil, filiacao_materna,
+                filiacao_paterna, email, telefone, rua, numero, estado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)'
+        );
+        $valores = [
+            $protocolo, $dados['cargo'], $dados['nome'], $dados['cpf'], $dados['rg'],
+            $dados['estado-civil'], $dados['filiacao-materna'], $dados['filiacao-paterna'],
+            $dados['email'], $dados['telefone'], $dados['rua'], $dados['numero'], $dados['estado'],
+        ];
+        $inserir->execute(array_map(static fn (string $valor): ?string => $valor === '' ? null : $valor, $valores));
         $id = (int) $db->lastInsertId();
-        $certificado = $db->prepare('INSERT INTO certificados (inscricao_id, tipo_arquivo, arquivo) VALUES (?, ?, ?)');
-        $certificado->bindValue(1, $id, PDO::PARAM_INT);
-        $certificado->bindValue(2, $tipo);
-        $certificado->bindValue(3, $arquivo, PDO::PARAM_LOB);
-        $certificado->execute();
-    } else {
-        $existente = $db->prepare('SELECT id FROM inscricoes WHERE protocolo = ?');
-        $existente->execute([$protocolo]);
-        $id = (int) $existente->fetchColumn();
-        $existente->closeCursor();
-    }
 
-    $db->commit();
-    return $id;
+        if ($inserir->rowCount() === 1) {
+            $certificado = $db->prepare('INSERT INTO certificados (inscricao_id, tipo_arquivo, arquivo) VALUES (?, ?, ?)');
+            $certificado->bindValue(1, $id, PDO::PARAM_INT);
+            $certificado->bindValue(2, $tipo);
+            $certificado->bindValue(3, $arquivo, PDO::PARAM_LOB);
+            $certificado->execute();
+        }
+
+        $db->commit();
+        return $id;
+    } catch (Throwable $erro) {
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+        throw $erro;
+    }
 }
 
 function processarCertificado(int $id): void
@@ -167,7 +170,7 @@ function processarCertificado(int $id): void
     $python = getenv('PROCESSO_PYTHON') ?: (is_file($local) ? $local : 'python');
     $nulo = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
     $processo = proc_open(
-        [$python, __DIR__ . '/ler_certificado.py', '--banco', caminhoBanco(), '--inscricao', (string) $id],
+        [$python, '-B', __DIR__ . '/ler_certificado.py', '--config', $pasta . '/mysql.json', '--inscricao', (string) $id],
         [0 => ['file', $nulo, 'r'], 1 => ['file', $nulo, 'w'], 2 => ['file', $nulo, 'w']],
         $pipes,
         __DIR__

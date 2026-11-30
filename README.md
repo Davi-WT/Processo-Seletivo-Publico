@@ -4,8 +4,21 @@ O formulário passa por quatro etapas. A pessoa escolhe o cargo, preenche os dad
 
 ## Executar no XAMPP
 
-1. Inicie o Apache e abra `http://localhost/PHP/Processo-Seletivo-Publico/`. O PHP precisa das extensões `pdo_sqlite`, `fileinfo` e `mbstring`. O esquema de `banco.sql` é aplicado automaticamente.
-2. Para ativar a leitura de certificados, execute os comandos abaixo no PowerShell na pasta do projeto. Ajuste o caminho se o XAMPP estiver instalado em outra pasta.
+1. Inicie o Apache e o MySQL no XAMPP. O projeto usa as extensões PHP `pdo_mysql`, `fileinfo` e `mbstring`. Abra `http://localhost/PHP/Processo-Seletivo-Publico/`.
+2. Em uma instalação nova, crie o banco `processo_seletivo` no MySQL ou MariaDB com o conjunto de caracteres `utf8mb4` e importe `banco_mysql.sql` nesse banco. Use um usuário próprio para o site, com permissões `SELECT`, `INSERT` e `UPDATE` nas tabelas `inscricoes` e `certificados`.
+3. Salve a configuração abaixo como `C:\xampp\processo-seletivo-dados\mysql.json`, fora de `htdocs`, e preencha a senha do usuário criado. O PHP e o Python leem o mesmo arquivo.
+
+```json
+{
+  "host": "127.0.0.1",
+  "port": 3306,
+  "database": "processo_seletivo",
+  "user": "processo_seletivo",
+  "password": "SENHA_DO_USUARIO"
+}
+```
+
+4. Para ativar a leitura de certificados, execute os comandos abaixo no PowerShell na pasta do projeto. Ajuste o caminho se o XAMPP estiver instalado em outra pasta.
 
 ```powershell
 $dados = 'C:\xampp\processo-seletivo-dados'
@@ -17,7 +30,20 @@ Invoke-WebRequest -UseBasicParsing `
   -OutFile "$dados\tessdata\por.traineddata"
 ```
 
-O banco fica em `C:\xampp\processo-seletivo-dados\inscricoes.sqlite3`, fora de `htdocs`. A tabela `inscricoes` guarda o formulário e `certificados` guarda o documento, o texto extraído e o resultado da leitura. Em outra instalação, defina `PROCESSO_DADOS_DIR` no ambiente do PHP para escolher uma pasta fora da raiz pública. Use `PROCESSO_PYTHON` se o interpretador estiver fora do ambiente virtual `venv` dessa pasta. `TESSDATA_PREFIX` pode indicar outro diretório para o modelo de OCR.
+A tabela `inscricoes` guarda o formulário, e `certificados` guarda o documento, o texto extraído e o resultado da leitura. Configure `max_allowed_packet` com pelo menos `16M` na seção `[mysqld]` do `my.ini` para aceitar anexos de até 5 MB.
+
+Em outra instalação, defina `PROCESSO_DADOS_DIR` no ambiente do PHP para escolher uma pasta fora da raiz pública. Use `PROCESSO_PYTHON` se o interpretador estiver fora do ambiente virtual `venv` dessa pasta. `TESSDATA_PREFIX` pode indicar outro diretório para o modelo de OCR.
+
+## Importar um banco SQLite existente
+
+Com o esquema MySQL aplicado e antes de abrir o formulário para novos envios, execute:
+
+```powershell
+& "$dados\venv\Scripts\python.exe" -B migrar_sqlite.py `
+  --sqlite "$dados\inscricoes.sqlite3" --config "$dados\mysql.json"
+```
+
+A importação abre o SQLite em modo de leitura e copia os registros com seus IDs, protocolos, anexos e dados extraídos. Confira as contagens exibidas ao final. Uma nova execução confere os registros já importados e evita duplicações. Se um registro divergir do original, a transação é desfeita.
 
 ## Leitura dos certificados
 
@@ -28,7 +54,7 @@ Quando o texto permite, o script identifica titular, curso, instituição, carga
 Para processar todos os documentos pendentes, execute:
 
 ```powershell
-& "$dados\venv\Scripts\python.exe" ler_certificado.py --banco "$dados\inscricoes.sqlite3"
+& "$dados\venv\Scripts\python.exe" -B ler_certificado.py --config "$dados\mysql.json"
 ```
 
 Para reprocessar um documento específico, acrescente `--inscricao 1`, com o ID correspondente na tabela `inscricoes`.

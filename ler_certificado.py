@@ -1,15 +1,16 @@
-"""Lê os anexos das inscrições e atualiza os dados extraídos no SQLite."""
+"""Lê os anexos das inscrições e atualiza os dados extraídos no MySQL."""
 
 import argparse
 import os
 import re
-import sqlite3
 import sys
-from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pymupdf
+import pymysql
+
+from banco_mysql import conectar
 
 
 MESES = (
@@ -112,11 +113,12 @@ def dados_do_certificado(texto):
     }
 
 
-def processar(db, inscricao_id, tessdata):
-    registro = db.execute(
-        'SELECT arquivo, tipo_arquivo, status, processado_em FROM certificados WHERE inscricao_id = ?',
+def processar(cursor, inscricao_id, tessdata):
+    cursor.execute(
+        'SELECT arquivo, tipo_arquivo, status, processado_em FROM certificados WHERE inscricao_id = %s',
         (inscricao_id,),
-    ).fetchone()
+    )
+    registro = cursor.fetchone()
     if registro is None:
         raise ValueError('Inscrição sem certificado no banco.')
     arquivo, tipo, status_anterior, data_anterior = registro
@@ -131,42 +133,47 @@ def processar(db, inscricao_id, tessdata):
     if observacao is None and not any(valor is not None for valor in dados.values()):
         observacao = 'Nenhum campo reconhecido.' if texto else 'Nenhum texto legível identificado.'
 
-    with db:
-        db.execute(
-            '''UPDATE certificados
-               SET status = :status, texto_extraido = :texto, metodo_leitura = :metodo,
-                   titular = :titular, curso = :curso, instituicao = :instituicao,
-                   carga_horaria = :carga_horaria, data_emissao = :data_emissao,
-                   observacao = :observacao, processado_em = :processado
-               WHERE inscricao_id = :id AND status = :status_anterior AND processado_em IS :data_anterior''',
-            {
-                **dados, 'status': 'revisao' if observacao else 'extraido',
-                'texto': texto or None, 'metodo': metodo, 'observacao': observacao, 'id': inscricao_id,
-                'processado': datetime.now(timezone.utc).isoformat(),
-                'status_anterior': status_anterior, 'data_anterior': data_anterior,
-            },
-        )
+    cursor.execute(
+        '''UPDATE certificados
+           SET status = %(status)s, texto_extraido = %(texto)s, metodo_leitura = %(metodo)s,
+               titular = %(titular)s, curso = %(curso)s, instituicao = %(instituicao)s,
+               carga_horaria = %(carga_horaria)s, data_emissao = %(data_emissao)s,
+               observacao = %(observacao)s, processado_em = %(processado)s
+           WHERE inscricao_id = %(id)s AND status = %(status_anterior)s AND processado_em <=> %(data_anterior)s''',
+        {
+            **dados, 'status': 'revisao' if observacao else 'extraido',
+            'texto': texto or None, 'metodo': metodo, 'observacao': observacao, 'id': inscricao_id,
+            'processado': datetime.now(timezone.utc).replace(tzinfo=None),
+            'status_anterior': status_anterior, 'data_anterior': data_anterior,
+        },
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--banco', type=Path, required=True, help='Caminho para inscricoes.sqlite3.')
+    parser.add_argument('--config', type=Path, required=True, help='Caminho para o mysql.json.')
     parser.add_argument('--inscricao', type=int, help='ID da inscrição. Sem ID, processa as pendentes.')
     args = parser.parse_args()
-    caminho = args.banco.resolve()
-    tessdata = Path(os.environ.get('TESSDATA_PREFIX') or caminho.parent / 'tessdata')
+    config = args.config.resolve()
+    tessdata = Path(os.environ.get('TESSDATA_PREFIX') or config.parent / 'tessdata')
     falhou = False
 
-    with closing(sqlite3.connect(caminho.as_uri() + '?mode=rw', uri=True, timeout=5)) as db:
-        ids = [args.inscricao] if args.inscricao is not None else [
-            linha[0] for linha in db.execute("SELECT inscricao_id FROM certificados WHERE status = 'pendente' ORDER BY inscricao_id")
-        ]
-        for inscricao_id in ids:
-            try:
-                processar(db, inscricao_id, tessdata)
-            except (RuntimeError, ValueError, sqlite3.Error) as erro:
-                print(f'Inscrição {inscricao_id}: {erro}', file=sys.stderr)
-                falhou = True
+    try:
+        with conectar(config) as db, db.cursor() as cursor:
+            if args.inscricao is None:
+                cursor.execute("SELECT inscricao_id FROM certificados WHERE status = 'pendente' ORDER BY inscricao_id")
+                ids = [linha[0] for linha in cursor.fetchall()]
+            else:
+                ids = [args.inscricao]
+            for inscricao_id in ids:
+                try:
+                    processar(cursor, inscricao_id, tessdata)
+                except (RuntimeError, ValueError, pymysql.MySQLError) as erro:
+                    print(f'Inscrição {inscricao_id}: {erro}', file=sys.stderr)
+                    falhou = True
+    except (OSError, ValueError, KeyError, pymysql.MySQLError) as erro:
+        print(f'Falha ao acessar o MySQL: {erro}', file=sys.stderr)
+        return 1
     return int(falhou)
 
 
