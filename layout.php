@@ -1,12 +1,9 @@
 <?php
 declare(strict_types=1);
 
-function abrirPagina(int $etapa, string $titulo, string $descricao): void
+function abrirLayout(string $titulo, string $secao, bool $consulta = false): void
 {
-    $cargo = $_SESSION['inscricao']['cargo'] ?? null;
-    $quantidadeEtapas = count(ETAPAS);
-    $inscricaoRecebida = $etapa > $quantidadeEtapas;
-    $secao = $inscricaoRecebida ? 'Comprovante' : 'Inscrição on-line';
+    $consultaDisponivel = consultaLocalDisponivel();
     ?>
 <!doctype html>
 <html lang="pt-BR">
@@ -17,7 +14,7 @@ function abrirPagina(int $etapa, string $titulo, string $descricao): void
     <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-    <a class="atalho" href="#formulario">Ir para o formulário</a>
+    <a class="atalho" href="<?= $consulta ? '#conteudo' : '#formulario' ?>"><?= $consulta ? 'Ir para o conteúdo' : 'Ir para o formulário' ?></a>
     <header class="cabecalho" id="topo">
         <div class="largura topo">
             <a class="marca" href="index.php">
@@ -29,20 +26,40 @@ function abrirPagina(int $etapa, string $titulo, string $descricao): void
         <nav class="navegacao" aria-label="Menu principal">
             <ul class="largura">
                 <li><a href="index.php">Início</a></li>
-                <li><a href="#formulario" aria-current="location"><?= escapar($secao) ?></a></li>
-                <li><a href="#etapas">Etapas</a></li>
+                <?php if ($consulta): ?>
+                    <li><a href="index.php#formulario">Inscrição on-line</a></li>
+                <?php else: ?>
+                    <li><a href="#formulario" aria-current="location"><?= escapar($secao) ?></a></li>
+                    <li><a href="#etapas">Etapas</a></li>
+                <?php endif; ?>
+                <?php if ($consultaDisponivel): ?>
+                    <li><a href="inscricoes.php"<?= $consulta ? ' aria-current="location"' : '' ?>>Inscrições</a></li>
+                <?php endif; ?>
             </ul>
         </nav>
     </header>
-    <main class="largura conteudo">
+    <main class="largura conteudo" id="conteudo" tabindex="-1">
         <nav class="caminho" aria-label="Caminho da página">
             <a href="index.php">Início</a>
             <span aria-hidden="true">&rsaquo;</span>
+            <?php if ($consulta && $secao !== 'Inscrições'): ?>
+                <a href="inscricoes.php">Inscrições</a>
+                <span aria-hidden="true">&rsaquo;</span>
+            <?php endif; ?>
             <span aria-current="page"><?= escapar($secao) ?></span>
         </nav>
         <div class="apresentacao">
-            <h1>Processo Seletivo Simplificado</h1>
+            <h1><?= $consulta ? escapar($titulo) : 'Processo Seletivo Simplificado' ?></h1>
         </div>
+    <?php
+}
+
+function abrirPagina(int $etapa, string $titulo, string $descricao): void
+{
+    $cargo = $_SESSION['inscricao']['cargo'] ?? null;
+    $inscricaoRecebida = $etapa > count(ETAPAS);
+    abrirLayout($titulo, $inscricaoRecebida ? 'Comprovante' : 'Inscrição on-line');
+    ?>
         <div class="colunas">
             <aside class="etapas" id="etapas" aria-labelledby="titulo-etapas" tabindex="-1">
                 <h2 id="titulo-etapas">Etapas da inscrição</h2>
@@ -93,6 +110,13 @@ function fecharPagina(): void
     ?>
             </section>
         </div>
+    <?php
+    fecharLayout();
+}
+
+function fecharLayout(): void
+{
+    ?>
     </main>
     <footer class="rodape">
         <div class="largura">

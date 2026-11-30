@@ -98,7 +98,8 @@ button, input, select { font: inherit; border-radius: 0; }
 .progresso a, .voltar { color: var(--principal); }
 .progresso a:hover .nome-etapa, .voltar:hover { text-decoration-thickness: 2px; }
 
-.painel { grid-area: formulario; border: 1px solid var(--borda); border-top: .25rem solid var(--principal); padding: clamp(1rem, 2.8vw, 2rem); }
+.colunas > .painel { grid-area: formulario; }
+.painel { border: 1px solid var(--borda); border-top: .25rem solid var(--principal); padding: clamp(1rem, 2.8vw, 2rem); }
 .painel-cabecalho { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .65rem 1rem; margin-bottom: 1.45rem; }
 .painel-cabecalho > div { flex: 1 1 18rem; }
 .painel-cabecalho h2 { font-size: clamp(1.35rem, 2.55vw, 1.75rem); line-height: 1.2; color: var(--principal); letter-spacing: -.025em; }
@@ -158,12 +159,46 @@ button, input, select { font: inherit; border-radius: 0; }
 .comprovante dt { font-size: .875rem; }
 .comprovante dd { margin: .25rem 0 0; font-family: ui-monospace, monospace; font-size: 1.1rem; font-weight: 700; overflow-wrap: anywhere; }
 
+.tabela-inscricoes { width: 100%; border-collapse: collapse; font-size: .875rem; overflow-wrap: anywhere; }
+.tabela-inscricoes caption { padding-bottom: .9rem; color: var(--secundario); text-align: left; }
+.tabela-inscricoes th, .tabela-inscricoes td { padding: .8rem .7rem; text-align: left; vertical-align: top; }
+.tabela-inscricoes thead { color: var(--fundo); background: var(--principal); }
+.tabela-inscricoes th { font-weight: 600; }
+.tabela-inscricoes tbody tr { border-bottom: 1px solid var(--borda); }
+.tabela-inscricoes code { color: var(--principal); font-family: ui-monospace, monospace; font-size: .8125rem; }
+.nome-inscricao { color: var(--principal); }
+.nome-inscricao a, .transcricao-certificado summary { text-decoration: underline var(--destaque); text-underline-offset: .22em; }
+.nome-inscricao a:hover, .transcricao-certificado summary:hover { text-decoration-thickness: 2px; }
+.rotulo-inscricao { display: none; }
+.situacao-certificado { display: inline-block; padding: .25rem .45rem; border: 1px solid var(--borda); color: var(--principal); font-size: .75rem; font-weight: 600; }
+.situacao-certificado[data-situacao='extraido'] { border-color: var(--principal); color: var(--fundo); background: var(--principal); }
+.situacao-certificado[data-situacao='revisao'] { border-left: 3px solid var(--destaque); }
+.paginacao { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .35rem .75rem; margin-top: 1rem; color: var(--secundario); font-size: .875rem; }
+
+.voltar-relatorio { margin-bottom: 1rem; padding-inline: 0; }
+.grade-relatorio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.painel-dados-inscricao { grid-column: 1 / -1; }
+.dados-relatorio { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem 1.1rem; margin: 0; overflow-wrap: anywhere; }
+.painel-dados-inscricao .dados-relatorio { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.dados-relatorio dt { color: var(--secundario); font-size: .8125rem; }
+.dados-relatorio dd { margin: .15rem 0 0; color: var(--principal); font-size: .925rem; font-weight: 600; }
+.observacao-certificado { margin-top: 1rem; color: var(--secundario); font-size: .875rem; overflow-wrap: anywhere; }
+.transcricao-certificado { margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--borda); font-size: .875rem; }
+.transcricao-certificado summary { color: var(--principal); font-weight: 600; cursor: pointer; }
+.transcricao-certificado p { margin-top: .75rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.imagem-certificado { margin: 0; }
+.imagem-certificado object { display: block; width: 100%; height: auto; border: 1px solid var(--borda); }
+.imagem-certificado object p { padding: 1rem; color: var(--secundario); }
+.imagem-certificado figcaption { margin-top: .45rem; color: var(--secundario); font-size: .8125rem; }
+
 .rodape { border-top: 1px solid var(--borda); color: var(--secundario); font-size: .8125rem; }
 .rodape > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem 1rem; padding-block: 1rem; }
 .rodape a { color: var(--principal); font-weight: 600; }
 
 @media (max-width: 56rem) {
     .colunas { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'etapas' 'formulario'; }
+    .grade-relatorio { grid-template-columns: minmax(0, 1fr); }
+    .painel-dados-inscricao .dados-relatorio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .progresso ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .progresso li + li { border-top: 0; border-left: 1px solid var(--borda); }
 }
@@ -172,11 +207,24 @@ button, input, select { font: inherit; border-radius: 0; }
     .progresso ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .progresso li:nth-child(n + 3) { border-top: 1px solid var(--borda); }
     .progresso li:nth-child(odd) { border-left: 0; }
+
+    .tabela-inscricoes, .tabela-inscricoes caption, .tabela-inscricoes tbody, .tabela-inscricoes tr { display: block; }
+    .tabela-inscricoes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .tabela-inscricoes tbody tr { padding: .65rem 0; }
+    .tabela-inscricoes tbody tr:first-child { border-top: 1px solid var(--borda); }
+    .tabela-inscricoes .nome-inscricao { display: block; padding: .25rem 0; font-size: 1rem; }
+    .tabela-inscricoes td { display: grid; grid-template-columns: minmax(5rem, 2fr) minmax(0, 3fr); align-items: baseline; gap: .65rem; padding: .25rem 0; }
+    .rotulo-inscricao { display: block; color: var(--secundario); font-size: .8125rem; }
+    .situacao-certificado { justify-self: start; }
 }
 
 @media (max-width: 36rem) {
     .cargos, .campos { grid-template-columns: minmax(0, 1fr); }
     .opcao-cargo { min-height: 3.8rem; }
+}
+
+@media (max-width: 23rem) {
+    .dados-relatorio, .painel-dados-inscricao .dados-relatorio { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 31rem) {
@@ -185,7 +233,7 @@ button, input, select { font: inherit; border-radius: 0; }
     .marca { gap: .55rem; }
     .marca-icone { width: 2.65rem; height: 2.65rem; }
     .edital { font-size: .7rem; }
-    .navegacao a { min-height: 2.9rem; padding-inline: .65rem; font-size: .8125rem; }
+    .navegacao a { min-height: 2.9rem; padding-inline: .45rem; font-size: .8125rem; }
     .caminho { padding-block: 1rem .75rem; }
     .progresso li { font-size: .75rem; }
     .progresso li > * { gap: .45rem; padding-inline: .55rem; }

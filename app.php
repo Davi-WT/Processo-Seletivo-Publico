@@ -18,6 +18,36 @@ const ETAPAS = [
     'qualificacoes.php' => 'Qualificações',
 ];
 const TAMANHO_CERTIFICADO = 5 * 1024 * 1024;
+const FORMATOS_CERTIFICADO = ['application/pdf' => 'pdf', 'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif'];
+const SITUACOES_CERTIFICADO = [
+    'pendente' => 'Leitura pendente',
+    'extraido' => 'Leitura concluída',
+    'revisao' => 'Revisão necessária',
+];
+
+function consultaLocalDisponivel(): bool
+{
+    return in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true)
+        && preg_match('~^(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?$~iD', $_SERVER['HTTP_HOST'] ?? '') === 1
+        && !isset($_SERVER['HTTP_FORWARDED'])
+        && !isset($_SERVER['HTTP_X_FORWARDED_FOR']);
+}
+
+function exigirConsultaLocal(): void
+{
+    header('Cache-Control: no-store');
+    header('Cross-Origin-Resource-Policy: same-origin');
+    if (!consultaLocalDisponivel()) {
+        http_response_code(403);
+        header('Content-Type: text/plain; charset=utf-8');
+        exit('Consulta disponível somente em localhost.');
+    }
+}
+
+function dataHoraLocal(string $data): DateTimeImmutable
+{
+    return (new DateTimeImmutable($data, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('America/Sao_Paulo'));
+}
 
 function iniciarSessao(): void
 {

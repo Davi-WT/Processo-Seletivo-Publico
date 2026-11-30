@@ -7,6 +7,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require __DIR__ . '/app.php';
+require __DIR__ . '/mupdf.php';
 
 const MODELO_CERTIFICADO = 'ahmadwaqar/smolvlm2-256m-video:q8_0';
 const MAX_PAGINAS_CERTIFICADO = 20;
@@ -16,45 +17,9 @@ const MESES_CERTIFICADO = [
     'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
 
-class RevisaoCertificado extends RuntimeException
-{
-}
-
-function executarMuPDF(array $argumentos, string $saida): string
-{
-    $executavel = getenv('PROCESSO_MUTOOL') ?: pastaDados() . '/mupdf/mutool.exe';
-    if (!is_file($executavel)) {
-        throw new RuntimeException('Configure o caminho do executável mutool.');
-    }
-
-    $nulo = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
-    $processo = proc_open(
-        [$executavel, ...$argumentos],
-        [0 => ['file', $nulo, 'r'], 1 => ['file', $saida, 'w'], 2 => ['file', $nulo, 'w']],
-        $pipes
-    );
-    if (!is_resource($processo)) {
-        throw new RuntimeException('Não foi possível iniciar o mutool.');
-    }
-
-    $limite = hrtime(true) + 30_000_000_000;
-    while (($status = proc_get_status($processo))['running'] && hrtime(true) < $limite) {
-        usleep(50_000);
-    }
-    if ($status['running']) {
-        proc_terminate($processo, 9);
-    }
-    proc_close($processo);
-    if ($status['running'] || $status['exitcode'] !== 0) {
-        throw new RevisaoCertificado('O documento está protegido ou não pôde ser convertido em imagem.');
-    }
-    return trim(file_get_contents($saida));
-}
-
 function paginasCertificado(string $arquivo, string $tipo): Generator
 {
-    $formatos = ['application/pdf' => 'pdf', 'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/gif' => 'gif'];
-    $extensao = $formatos[$tipo] ?? throw new RevisaoCertificado('Formato de documento desconhecido.');
+    $extensao = FORMATOS_CERTIFICADO[$tipo] ?? throw new RevisaoCertificado('Formato de documento desconhecido.');
     $dados = pastaDados();
     $tessdata = getenv('TESSDATA_PREFIX') ?: $dados . '/tessdata';
     if (!is_file($tessdata . '/por.traineddata')) {
@@ -72,7 +37,7 @@ function paginasCertificado(string $arquivo, string $tipo): Generator
             throw new RuntimeException('Falha ao preparar o documento para leitura.');
         }
 
-        $paginas = $extensao === 'pdf' ? executarMuPDF(['show', $entrada, 'trailer/Root/Pages/Count'], $saida) : '1';
+        $paginas = $extensao === 'pdf' ? trim(executarMuPDF(['show', $entrada, 'trailer/Root/Pages/Count'], $saida)) : '1';
         if (!ctype_digit($paginas) || (int) $paginas < 1) {
             throw new RevisaoCertificado('O documento não contém páginas legíveis.');
         }

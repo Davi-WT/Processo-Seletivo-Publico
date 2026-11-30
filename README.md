@@ -22,6 +22,12 @@ A tabela `inscricoes` guarda o formulário, e `certificados` guarda o documento,
 
 Em outra instalação, defina `PROCESSO_DADOS_DIR` no ambiente do PHP para escolher uma pasta fora da raiz pública.
 
+## Consultar inscrições
+
+No menu **Inscrições**, consulte o nome do candidato, cargo, protocolo, data e situação da leitura do certificado. A consulta fica disponível em `http://localhost/PHP/Processo-Seletivo-Publico/inscricoes.php` na própria máquina do XAMPP.
+
+Clique no nome do candidato para abrir o relatório com os dados da inscrição, os campos extraídos e o certificado. Para PDFs, a prévia mostra a primeira página e o botão de download entrega o documento completo.
+
 ## Importar um banco SQLite existente
 
 Com o esquema MySQL aplicado e antes de abrir o formulário para novos envios, execute:
