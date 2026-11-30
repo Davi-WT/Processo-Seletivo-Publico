@@ -51,7 +51,7 @@ try {
         throw new RuntimeException('Falha ao ler o arquivo recebido.');
     }
     $protocolo = protocolo($token);
-    $id = salvarInscricao($_SESSION['inscricao'], $protocolo, $tipo, $conteudo);
+    salvarInscricao($_SESSION['inscricao'], $protocolo, $tipo, $conteudo);
 } catch (Throwable $erro) {
     error_log('Falha ao salvar inscrição: ' . $erro->getMessage());
     erroUpload('Não foi possível salvar a inscrição. Anexe o arquivo e tente novamente.');
@@ -60,11 +60,5 @@ try {
 $_SESSION['protocolo'] = $protocolo;
 unset($_SESSION['inscricao'], $_SESSION['token']);
 session_write_close();
-
-try {
-    processarCertificado($id);
-} catch (Throwable $erro) {
-    error_log('Falha ao iniciar leitura do certificado: ' . $erro->getMessage());
-}
 
 redirecionar('../confirmacao.php');

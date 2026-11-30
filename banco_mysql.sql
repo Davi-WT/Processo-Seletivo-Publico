@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS certificados (
     instituicao VARCHAR(200),
     carga_horaria DOUBLE,
     data_emissao DATE,
-    metodo_leitura VARCHAR(5) CHECK (metodo_leitura IN ('texto', 'ocr', 'misto')),
+    metodo_leitura VARCHAR(5) CHECK (metodo_leitura IN ('texto', 'ocr', 'misto', 'ia')),
     observacao TEXT,
     processado_em DATETIME(6),
     CONSTRAINT fk_certificados_inscricao FOREIGN KEY (inscricao_id) REFERENCES inscricoes(id) ON DELETE CASCADE,

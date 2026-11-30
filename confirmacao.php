@@ -8,7 +8,7 @@ if ($protocolo === null) {
     redirecionar('index.php');
 }
 
-abrirPagina(5, 'Inscrição recebida', 'Seu formulário e o documento foram enviados. Guarde o protocolo para sua referência.');
+abrirPagina(5, 'Inscrição recebida', 'Guarde o protocolo da inscrição. O certificado será lido em segundo plano.');
 ?>
             <dl class="comprovante">
                 <dt>Protocolo da inscrição</dt>

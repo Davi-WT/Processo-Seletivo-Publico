@@ -162,33 +162,3 @@ function salvarInscricao(array $dados, string $protocolo, string $tipo, string $
         throw $erro;
     }
 }
-
-function processarCertificado(int $id): void
-{
-    $pasta = pastaDados();
-    $local = $pasta . (DIRECTORY_SEPARATOR === '\\' ? '/venv/Scripts/python.exe' : '/venv/bin/python');
-    $python = getenv('PROCESSO_PYTHON') ?: (is_file($local) ? $local : 'python');
-    $nulo = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
-    $processo = proc_open(
-        [$python, '-B', __DIR__ . '/ler_certificado.py', '--config', $pasta . '/mysql.json', '--inscricao', (string) $id],
-        [0 => ['file', $nulo, 'r'], 1 => ['file', $nulo, 'w'], 2 => ['file', $nulo, 'w']],
-        $pipes,
-        __DIR__
-    );
-    if (!is_resource($processo)) {
-        error_log('Não foi possível iniciar a leitura de certificado.');
-        return;
-    }
-
-    $limite = hrtime(true) + 15_000_000_000;
-    while (($status = proc_get_status($processo))['running'] && hrtime(true) < $limite) {
-        usleep(100_000);
-    }
-    if ($status['running']) {
-        proc_terminate($processo, 9);
-    }
-    proc_close($processo);
-    if ($status['running'] || $status['exitcode'] !== 0) {
-        error_log('A leitura automática de um certificado ficou pendente.');
-    }
-}
