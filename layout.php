@@ -4,6 +4,9 @@ declare(strict_types=1);
 function abrirPagina(int $etapa, string $titulo, string $descricao): void
 {
     $cargo = $_SESSION['inscricao']['cargo'] ?? null;
+    $quantidadeEtapas = count(ETAPAS);
+    $inscricaoRecebida = $etapa > $quantidadeEtapas;
+    $secao = $inscricaoRecebida ? 'Comprovante' : 'Inscrição on-line';
     ?>
 <!doctype html>
 <html lang="pt-BR">
@@ -14,52 +17,89 @@ function abrirPagina(int $etapa, string $titulo, string $descricao): void
     <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-    <header class="cabecalho">
+    <a class="atalho" href="#formulario">Ir para o formulário</a>
+    <header class="cabecalho" id="topo">
         <div class="largura topo">
             <a class="marca" href="index.php">
                 <span class="marca-icone" aria-hidden="true"><span class="icone-documento"></span></span>
-                <span>Processo Seletivo</span>
+                <span>Processo Seletivo Público</span>
             </a>
-            <span class="topo-contexto">Inscrição on-line</span>
+            <p class="edital">Edital nº XX/YYYY</p>
         </div>
+        <nav class="navegacao" aria-label="Menu principal">
+            <ul class="largura">
+                <li><a href="index.php">Início</a></li>
+                <li><a href="#formulario" aria-current="location"><?= escapar($secao) ?></a></li>
+                <li><a href="#etapas">Etapas</a></li>
+            </ul>
+        </nav>
     </header>
     <main class="largura conteudo">
+        <nav class="caminho" aria-label="Caminho da página">
+            <a href="index.php">Início</a>
+            <span aria-hidden="true">&rsaquo;</span>
+            <span aria-current="page"><?= escapar($secao) ?></span>
+        </nav>
         <div class="apresentacao">
-            <p class="edital">Edital nº XX/YYYY</p>
             <h1>Processo Seletivo Simplificado</h1>
         </div>
-        <nav class="progresso" aria-label="Etapas da inscrição">
-            <ol>
-                <?php $numero = 0; foreach (ETAPAS as $url => $nome): ?>
-                    <?php ++$numero; ?>
-                    <li class="<?= $numero === $etapa ? 'atual' : ($numero < $etapa ? 'concluida' : '') ?>"<?= $numero === $etapa ? ' aria-current="step"' : '' ?>>
-                        <?php if ($numero < $etapa && $etapa <= count(ETAPAS)): ?>
-                            <a href="<?= $url ?>"><span aria-label="Concluída">&#10003;</span><?= escapar($nome) ?></a>
-                        <?php else: ?>
-                            <div><span aria-hidden="true"><?= $etapa > count(ETAPAS) ? '&#10003;' : $numero ?></span><?= escapar($nome) ?></div>
-                        <?php endif; ?>
-                    </li>
-                <?php endforeach; ?>
-            </ol>
-        </nav>
-        <section class="painel" aria-labelledby="titulo-etapa">
-            <div class="painel-cabecalho">
-                <div>
-                    <h2 id="titulo-etapa"><?= escapar($titulo) ?></h2>
-                    <p><?= escapar($descricao) ?></p>
+        <div class="colunas">
+            <aside class="etapas" id="etapas" aria-labelledby="titulo-etapas" tabindex="-1">
+                <h2 id="titulo-etapas">Etapas da inscrição</h2>
+                <nav class="progresso" aria-labelledby="titulo-etapas">
+                    <ol>
+                        <?php
+                        $numero = 0;
+                        foreach (ETAPAS as $url => $nome):
+                            ++$numero;
+                            $etapaAtual = $numero === $etapa;
+                            $concluida = $numero < $etapa;
+                            $estado = $etapaAtual ? 'atual' : ($concluida ? 'concluida' : '');
+                            ?>
+                            <li class="<?= $estado ?>"<?= $etapaAtual ? ' aria-current="step"' : '' ?>>
+                                <?php if ($concluida && !$inscricaoRecebida): ?>
+                                    <a href="<?= escapar($url) ?>">
+                                        <span class="numero-etapa" aria-hidden="true">&#10003;</span>
+                                        <span class="visualmente-oculto">Concluída. </span>
+                                        <span class="nome-etapa"><?= escapar($nome) ?></span>
+                                    </a>
+                                <?php else: ?>
+                                    <div>
+                                        <span class="numero-etapa" aria-hidden="true"><?= $concluida ? '&#10003;' : $numero ?></span>
+                                        <?php if ($concluida): ?><span class="visualmente-oculto">Concluída. </span><?php endif; ?>
+                                        <span class="nome-etapa"><?= escapar($nome) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                            </li>
+                        <?php endforeach; ?>
+                    </ol>
+                </nav>
+            </aside>
+            <section class="painel" id="formulario" aria-labelledby="titulo-etapa" tabindex="-1">
+                <div class="painel-cabecalho">
+                    <div>
+                        <h2 id="titulo-etapa"><?= escapar($titulo) ?></h2>
+                        <p><?= escapar($descricao) ?></p>
+                    </div>
+                    <?php if ($cargo !== null && $etapa > 1 && !$inscricaoRecebida): ?>
+                        <span class="cargo-escolhido"><?= escapar($cargo) ?></span>
+                    <?php endif; ?>
                 </div>
-                <?php if ($cargo !== null && $etapa > 1 && $etapa <= count(ETAPAS)): ?>
-                    <span class="cargo-escolhido"><?= escapar($cargo) ?></span>
-                <?php endif; ?>
-            </div>
     <?php
 }
 
 function fecharPagina(): void
 {
     ?>
-        </section>
+            </section>
+        </div>
     </main>
+    <footer class="rodape">
+        <div class="largura">
+            <span>Protótipo de inscrição</span>
+            <a href="#topo">Voltar ao topo <span aria-hidden="true">&uarr;</span></a>
+        </div>
+    </footer>
 </body>
 </html>
     <?php
