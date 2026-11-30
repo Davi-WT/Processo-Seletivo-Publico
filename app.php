@@ -1,0 +1,191 @@
+<?php
+declare(strict_types=1);
+
+const CARGOS = ['Administrativo', 'Monitor', 'Motorista', 'Professor', 'Servente', 'Uianes'];
+const ESTADOS = [
+    'AC' => 'Acre', 'AL' => 'Alagoas', 'AP' => 'Amapá', 'AM' => 'Amazonas',
+    'BA' => 'Bahia', 'CE' => 'Ceará', 'DF' => 'Distrito Federal', 'ES' => 'Espírito Santo',
+    'GO' => 'Goiás', 'MA' => 'Maranhão', 'MT' => 'Mato Grosso', 'MS' => 'Mato Grosso do Sul',
+    'MG' => 'Minas Gerais', 'PA' => 'Pará', 'PB' => 'Paraíba', 'PR' => 'Paraná',
+    'PE' => 'Pernambuco', 'PI' => 'Piauí', 'RJ' => 'Rio de Janeiro', 'RN' => 'Rio Grande do Norte',
+    'RS' => 'Rio Grande do Sul', 'RO' => 'Rondônia', 'RR' => 'Roraima', 'SC' => 'Santa Catarina',
+    'SP' => 'São Paulo', 'SE' => 'Sergipe', 'TO' => 'Tocantins',
+];
+const ETAPAS = [
+    'index.php' => 'Seleção de cargo',
+    'dadosPessoais.php' => 'Dados pessoais',
+    'contatoeEndereco.php' => 'Contato e endereço',
+    'qualificacoes.php' => 'Qualificações',
+];
+const TAMANHO_CERTIFICADO = 5 * 1024 * 1024;
+
+function iniciarSessao(): void
+{
+    session_start([
+        'use_strict_mode' => 1,
+        'cookie_httponly' => true,
+        'cookie_samesite' => 'Lax',
+        'cookie_secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    ]);
+}
+
+function redirecionar(string $pagina): never
+{
+    header('Location: ' . $pagina, true, 303);
+    exit;
+}
+
+function exigirEtapa(int $etapa, string $base = ''): void
+{
+    $rascunho = $_SESSION['inscricao'] ?? [];
+    foreach ([2 => 'cargo', 3 => 'cpf', 4 => 'email'] as $numero => $campo) {
+        if ($etapa >= $numero && !isset($rascunho[$campo])) {
+            redirecionar($base . array_keys(ETAPAS)[$numero - 2]);
+        }
+    }
+}
+
+function escapar(string $valor): string
+{
+    return htmlspecialchars($valor, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function post(string $campo): string
+{
+    $valor = $_POST[$campo] ?? '';
+    return is_string($valor) ? trim($valor) : '';
+}
+
+function tokenFormulario(): string
+{
+    return $_SESSION['token'] ??= bin2hex(random_bytes(16));
+}
+
+function tokenValido(): bool
+{
+    return isset($_SESSION['token']) && hash_equals($_SESSION['token'], post('token'));
+}
+
+function protocolo(string $token): string
+{
+    return 'PS-' . strtoupper($token);
+}
+
+function guardarEtapa(array $campos): void
+{
+    $_SESSION['inscricao'] = array_replace($_SESSION['inscricao'] ?? [], $campos);
+}
+
+function valoresEnviados(array $limites): array
+{
+    $valores = [];
+    foreach ($limites as $campo => $limite) {
+        $valores[$campo] = mb_substr(mb_scrub(post($campo), 'UTF-8'), 0, $limite, 'UTF-8');
+    }
+    return $valores;
+}
+
+function pastaDados(): string
+{
+    $raizPublica = ($_SERVER['DOCUMENT_ROOT'] ?? '') ?: __DIR__;
+    $pasta = getenv('PROCESSO_DADOS_DIR') ?: dirname($raizPublica) . '/processo-seletivo-dados';
+    if (!is_dir($pasta) && !mkdir($pasta, 0700, true) && !is_dir($pasta)) {
+        throw new RuntimeException('Não foi possível criar a pasta de dados.');
+    }
+
+    $caminho = realpath($pasta);
+    $publica = realpath($raizPublica);
+    if ($caminho === false || $publica === false) {
+        throw new RuntimeException('Caminho de dados inválido.');
+    }
+    $dadosComparacao = str_replace('\\', '/', $caminho) . '/';
+    $publicaComparacao = rtrim(str_replace('\\', '/', $publica), '/') . '/';
+    if (DIRECTORY_SEPARATOR === '\\') {
+        $dadosComparacao = strtolower($dadosComparacao);
+        $publicaComparacao = strtolower($publicaComparacao);
+    }
+    if (str_starts_with($dadosComparacao, $publicaComparacao)) {
+        throw new RuntimeException('A pasta de dados precisa ficar fora da raiz pública.');
+    }
+    return $caminho;
+}
+
+function caminhoBanco(): string
+{
+    return pastaDados() . '/inscricoes.sqlite3';
+}
+
+function banco(): PDO
+{
+    $db = new PDO('sqlite:' . caminhoBanco());
+    $db->exec('PRAGMA busy_timeout = 5000');
+    $db->exec('PRAGMA foreign_keys = ON');
+    $db->exec(file_get_contents(__DIR__ . '/banco.sql'));
+    return $db;
+}
+
+function salvarInscricao(array $dados, string $protocolo, string $tipo, string $arquivo): int
+{
+    $db = banco();
+    $db->beginTransaction();
+
+    $inserir = $db->prepare(
+        'INSERT INTO inscricoes (protocolo, cargo, nome, cpf, rg, estado_civil, filiacao_materna,
+            filiacao_paterna, email, telefone, rua, numero, estado)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(protocolo) DO NOTHING'
+    );
+    $valores = [
+        $protocolo, $dados['cargo'], $dados['nome'], $dados['cpf'], $dados['rg'],
+        $dados['estado-civil'], $dados['filiacao-materna'], $dados['filiacao-paterna'],
+        $dados['email'], $dados['telefone'], $dados['rua'], $dados['numero'], $dados['estado'],
+    ];
+    $inserir->execute(array_map(static fn (string $valor): ?string => $valor === '' ? null : $valor, $valores));
+
+    if ($inserir->rowCount() === 1) {
+        $id = (int) $db->lastInsertId();
+        $certificado = $db->prepare('INSERT INTO certificados (inscricao_id, tipo_arquivo, arquivo) VALUES (?, ?, ?)');
+        $certificado->bindValue(1, $id, PDO::PARAM_INT);
+        $certificado->bindValue(2, $tipo);
+        $certificado->bindValue(3, $arquivo, PDO::PARAM_LOB);
+        $certificado->execute();
+    } else {
+        $existente = $db->prepare('SELECT id FROM inscricoes WHERE protocolo = ?');
+        $existente->execute([$protocolo]);
+        $id = (int) $existente->fetchColumn();
+        $existente->closeCursor();
+    }
+
+    $db->commit();
+    return $id;
+}
+
+function processarCertificado(int $id): void
+{
+    $pasta = pastaDados();
+    $local = $pasta . (DIRECTORY_SEPARATOR === '\\' ? '/venv/Scripts/python.exe' : '/venv/bin/python');
+    $python = getenv('PROCESSO_PYTHON') ?: (is_file($local) ? $local : 'python');
+    $nulo = DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null';
+    $processo = proc_open(
+        [$python, __DIR__ . '/ler_certificado.py', '--banco', caminhoBanco(), '--inscricao', (string) $id],
+        [0 => ['file', $nulo, 'r'], 1 => ['file', $nulo, 'w'], 2 => ['file', $nulo, 'w']],
+        $pipes,
+        __DIR__
+    );
+    if (!is_resource($processo)) {
+        error_log('Não foi possível iniciar a leitura de certificado.');
+        return;
+    }
+
+    $limite = hrtime(true) + 15_000_000_000;
+    while (($status = proc_get_status($processo))['running'] && hrtime(true) < $limite) {
+        usleep(100_000);
+    }
+    if ($status['running']) {
+        proc_terminate($processo, 9);
+    }
+    proc_close($processo);
+    if ($status['running'] || $status['exitcode'] !== 0) {
+        error_log('A leitura automática de um certificado ficou pendente.');
+    }
+}
